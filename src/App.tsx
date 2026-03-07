@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import * as XLSX from "xlsx-js-style";
 import { Plus, Trash2, ArrowUp, ArrowDown } from "lucide-react";
 
@@ -152,7 +152,7 @@ export default function App() {
     const wsData: any[][] = [];
 
     // Title
-    wsData.push(["Meeting Minutes"]);
+    wsData.push(["Meeting Minutes", "", "", "", "", "", "", "", ""]);
     wsData.push(["Date", "", basic.date, "", "", "", "", "", ""]);
     wsData.push(["Time", "", basic.time, "", "", "", "", "", ""]);
     wsData.push(["Location", "", basic.location, "", "", "", "", "", ""]);
@@ -161,7 +161,7 @@ export default function App() {
     wsData.push(["Objective", "", basic.objective, "", "", "", "", "", ""]);
 
     // Participants
-    wsData.push(["Participants"]);
+    wsData.push(["Participants", "", "", "", "", "", "", "", ""]);
     wsData.push(["Name", "", "E-mail", "Role", "", "", "", "", "Present"]);
     participants.forEach((p) => {
       wsData.push([
@@ -171,29 +171,29 @@ export default function App() {
         p.role,
         "",
         "",
-          "",
+        "",
         "",
         p.present ? "是" : "否",
       ]);
     });
 
     // Meeting Agendas
-    wsData.push(["Meeting Agendas"]);
-    wsData.push([basic.agendas]);
+    wsData.push(["Meeting Agendas", "", "", "", "", "", "", "", ""]);
+    wsData.push([basic.agendas, "", "", "", "", "", "", "", ""]);
 
     // Issues
-    wsData.push(["Issues"]);
-    wsData.push([basic.issues]);
+    wsData.push(["Issues", "", "", "", "", "", "", "", ""]);
+    wsData.push([basic.issues, "", "", "", "", "", "", "", ""]);
 
     // Slides
-    wsData.push(["Slides", "", "", "", "", "", ""]);
+    wsData.push(["Slides", "", "", "", "", "", "", "", ""]);
     wsData.push(["Group", "", "Slide URL", "", "", "", "", "", ""]);
     slides.forEach((s) => {
       wsData.push([s.group, "", s.url, "", "", "", "", "", ""]);
     });
 
     // Action Items
-    wsData.push(["Action Items"]);
+    wsData.push(["Action Items", "", "", "", "", "", "", "", ""]);
     wsData.push([
       "No.",
       "Action Items",
@@ -248,7 +248,7 @@ export default function App() {
         }
 
         // 行尾關閉
-        if (colIdx === row.length - 1 && startCol !== -1 && !isEmpty) {
+        if (colIdx === row.length - 1) {
           if (colIdx - startCol + 1 > 1) {
             merges.push({
               s: { r: rowIdx, c: startCol },
@@ -259,12 +259,12 @@ export default function App() {
       });
 
       // 單一文字的整行標題強制合併 A 到 I (0~8)
-      if (row.length <= 1 || row.every((v, i) => i === 0 || v === "")) {
-        merges.push({
-          s: { r: rowIdx, c: 0 },
-          e: { r: rowIdx, c: 8 },
-        });
-      }
+      //   if (row.length <= 1 || row.every((v, i) => i === 0 || v === "")) {
+      //     merges.push({
+      //       s: { r: rowIdx, c: 0 },
+      //       e: { r: rowIdx, c: 8 },
+      //     });
+      //   }
     });
 
     ws["!merges"] = merges;
