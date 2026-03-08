@@ -1,6 +1,6 @@
 import { useState } from "react";
-import * as XLSX from "xlsx-js-style";
 import { Plus, Trash2, ArrowUp, ArrowDown } from "lucide-react";
+import ExcelJS from "exceljs";
 
 interface Participant {
   id: string;
@@ -148,23 +148,26 @@ export default function App() {
   };
 
   // 一鍵產生 Excel（完美還原截圖樣式）
-  const generateExcel = () => {
-    const wsData: any[][] = [];
+  const generateExcel = async () => {
+    const workbook = new ExcelJS.Workbook();
+    const worksheet = workbook.addWorksheet("Meeting Minutes");
 
-    // Title
-    wsData.push(["Meeting Minutes", "", "", "", "", "", "", "", ""]);
-    wsData.push(["Date", "", basic.date, "", "", "", "", "", ""]);
-    wsData.push(["Time", "", basic.time, "", "", "", "", "", ""]);
-    wsData.push(["Location", "", basic.location, "", "", "", "", "", ""]);
-    wsData.push(["Facilitator", "", basic.facilitator, "", "", "", "", "", ""]);
-    wsData.push(["Recorded by", "", basic.recordedBy, "", "", "", "", "", ""]);
-    wsData.push(["Objective", "", basic.objective, "", "", "", "", "", ""]);
+    // ───────────────────────────────────────────────
+    // 1. 準備資料結構 (與原本 wsData 邏輯一致)
+    // ───────────────────────────────────────────────
+    const rows: any[][] = [];
+    rows.push(["Meeting Minutes", "", "", "", "", "", "", "", ""]);
+    rows.push(["Date", "", basic.date, "", "", "", "", "", ""]);
+    rows.push(["Time", "", basic.time, "", "", "", "", "", ""]);
+    rows.push(["Location", "", basic.location, "", "", "", "", "", ""]);
+    rows.push(["Facilitator", "", basic.facilitator, "", "", "", "", "", ""]);
+    rows.push(["Recorded by", "", basic.recordedBy, "", "", "", "", "", ""]);
+    rows.push(["Objective", "", basic.objective, "", "", "", "", "", ""]);
 
-    // Participants
-    wsData.push(["Participants", "", "", "", "", "", "", "", ""]);
-    wsData.push(["Name", "", "E-mail", "Role", "", "", "", "", "Present"]);
+    rows.push(["Participants", "", "", "", "", "", "", "", ""]);
+    rows.push(["Name", "", "E-mail", "Role", "", "", "", "", "Present"]);
     participants.forEach((p) => {
-      wsData.push([
+      rows.push([
         p.name,
         "",
         p.email,
@@ -177,24 +180,23 @@ export default function App() {
       ]);
     });
 
-    // Meeting Agendas
-    wsData.push(["Meeting Agendas", "", "", "", "", "", "", "", ""]);
-    wsData.push([basic.agendas, "", "", "", "", "", "", "", ""]);
+    rows.push(["Meeting Agendas", "", "", "", "", "", "", "", ""]);
+    rows.push([basic.agendas, "", "", "", "", "", "", "", ""]);
 
-    // Issues
-    wsData.push(["Issues", "", "", "", "", "", "", "", ""]);
-    wsData.push([basic.issues, "", "", "", "", "", "", "", ""]);
+    rows.push(["Issues", "", "", "", "", "", "", "", ""]);
+    rows.push([basic.issues, "", "", "", "", "", "", "", ""]);
 
-    // Slides
-    wsData.push(["Slides", "", "", "", "", "", "", "", ""]);
-    wsData.push(["Group", "", "Slide URL", "", "", "", "", "", ""]);
+    rows.push(["Slides", "", "", "", "", "", "", "", ""]);
+    rows.push(["Group", "", "Slide URL", "", "", "", "", "", ""]);
+
+    const slideDataStartRowIdx = rows.length; // 紀錄 Slides 開始行
     slides.forEach((s) => {
-      wsData.push([s.group, "", s.url, "", "", "", "", "", ""]);
+      rows.push([s.group, "", s.url, "", "", "", "", "", ""]);
     });
 
-    // Action Items
-    wsData.push(["Action Items", "", "", "", "", "", "", "", ""]);
-    wsData.push([
+    rows.push(["Action Items", "", "", "", "", "", "", "", ""]);
+    const actionItemsHeaderRowIdx = rows.length;
+    rows.push([
       "No.",
       "Action Items",
       "",
@@ -205,8 +207,10 @@ export default function App() {
       "Deadline",
       "Status",
     ]);
+
+    const actionItemsDataStartRowIdx = rows.length; // 真正數據開始行
     actionItems.forEach((item, idx) => {
-      wsData.push([
+      rows.push([
         idx + 1,
         item.action,
         "",
@@ -219,152 +223,154 @@ export default function App() {
       ]);
     });
 
-    // 建立 worksheet
-    const ws = XLSX.utils.aoa_to_sheet(wsData);
+    // 將所有資料寫入 worksheet
+    worksheet.addRows(rows);
 
     // ───────────────────────────────────────────────
-    // 1. 自動合併（維持你上次邏輯，但做小優化）
+    // 2. 欄寬設定
     // ───────────────────────────────────────────────
-    const merges: XLSX.Range[] = [];
+    worksheet.columns = [
+      { width: 10 },
+      { width: 25 },
+      { width: 30 },
+      { width: 18 },
+      { width: 8 },
+      { width: 8 },
+      { width: 20 },
+      { width: 15 },
+      { width: 15 },
+    ];
 
-    wsData.forEach((row, rowIdx) => {
-      let startCol = -1;
+    // ───────────────────────────────────────────────
+    // 3. 樣式、顏色、邊框與下拉選單
+    // ───────────────────────────────────────────────
+    worksheet.eachRow({ includeEmpty: true }, (row, rowNumber) => {
+      const rowIdx = rowNumber - 1; // ExcelJS 從 1 開始
+      const bgRgb = rowNumber % 2 !== 0 ? "FFB7E1CD" : "FFFFFFFF"; // 綠白交替
 
-      row.forEach((cellValue, colIdx) => {
-        const isEmpty = cellValue === "" || cellValue == null;
+      row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+        // 基本樣式
+        cell.fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: bgRgb },
+        };
+        cell.border = {
+          top: { style: "thin" },
+          left: { style: "thin" },
+          bottom: { style: "thin" },
+          right: { style: "thin" },
+        };
+        cell.alignment = {
+          wrapText: true,
+          vertical: "top",
+          horizontal: "left",
+        };
+        cell.font = { name: "Arial", size: 10, color: { argb: "FF000000" } };
 
-        if (!isEmpty) {
-          if (startCol !== -1 && colIdx > startCol) {
-            if (colIdx - startCol > 1) {
-              merges.push({
-                s: { r: rowIdx, c: startCol },
-                e: { r: rowIdx, c: colIdx - 1 },
-              });
-            }
-            startCol = colIdx;
-          } else if (startCol === -1) {
-            startCol = colIdx;
-          }
+        // A. 處理 Status 欄位 (I 欄且在 Action Items 範圍)
+        if (colNumber === 9 && rowIdx >= actionItemsDataStartRowIdx) {
+          const status = cell.value?.toString();
+          let statusColor = "FF6B7280"; // 預設灰色
+          if (status === "Open") statusColor = "FF3B82F6";
+          if (status === "Ongoing") statusColor = "FFEAB308";
+          if (status === "Suspend") statusColor = "FFEF4444";
+
+          cell.font = { bold: true, color: { argb: statusColor } };
+          cell.alignment = { horizontal: "center", vertical: "middle" };
+
+          // 下拉選單
+          cell.dataValidation = {
+            type: "list",
+            allowBlank: true,
+            formulae: ['"Open,Ongoing,Suspend,Closed"'],
+          };
         }
 
-        // 行尾關閉
-        if (colIdx === row.length - 1) {
-          if (colIdx - startCol + 1 > 1) {
-            merges.push({
-              s: { r: rowIdx, c: startCol },
-              e: { r: rowIdx, c: colIdx },
-            });
-          }
-        }
-      });
-
-      // 單一文字的整行標題強制合併 A 到 I (0~8)
-      //   if (row.length <= 1 || row.every((v, i) => i === 0 || v === "")) {
-      //     merges.push({
-      //       s: { r: rowIdx, c: 0 },
-      //       e: { r: rowIdx, c: 8 },
-      //     });
-      //   }
-    });
-
-    ws["!merges"] = merges;
-
-    // ───────────────────────────────────────────────
-    // 2. 顏色 + 全邊框（從第一行開始交替，無視標題）
-    // ───────────────────────────────────────────────
-    const greenRgb = "B7E1CD";
-    const whiteRgb = "FFFFFF";
-
-    const borderThin = {
-      top: { style: "thin", color: { rgb: "000000" } },
-      bottom: { style: "thin", color: { rgb: "000000" } },
-      left: { style: "thin", color: { rgb: "000000" } },
-      right: { style: "thin", color: { rgb: "000000" } },
-    };
-
-    // 遍歷每一行、每一格
-    Object.keys(ws).forEach((cellAddr) => {
-      if (cellAddr[0] === "!") return; // 跳過 !merges, !cols 等系統屬性
-
-      const cell = ws[cellAddr];
-      if (!cell) return;
-
-      // 解析座標
-      const { r, c } = XLSX.utils.decode_cell(cellAddr);
-
-      // 綠白交替：偶數行 (r % 2 === 0) 用綠，奇數行用白
-      // （你可以改成 r % 2 === 1 綠，看你喜歡哪種起手）
-      const bgRgb = r % 2 === 0 ? greenRgb : whiteRgb;
-
-      // 基本樣式：背景 + 全邊框
-      cell.s = {
-        fill: {
-          patternType: "solid",
-          fgColor: { rgb: bgRgb },
-        },
-        border: borderThin,
-        alignment: cell.s?.alignment || { wrapText: true, vertical: "top" },
-      };
-
-      // 特殊處理：Status 欄覆蓋原本顏色（保持你原本的邏輯）
-      if (c === 8 && r >= 20) {
-        // 假設 Action Items Status 大約從第20~25行開始，可依實際調整
-        const rowData = wsData[r];
-        if (
-          rowData &&
-          rowData[8] &&
-          ["Open", "Ongoing", "Suspend", "Closed"].includes(rowData[8])
-        ) {
-          const status = rowData[8];
-          let statusRgb = "6b7280"; // Closed
-          if (status === "Open") statusRgb = "3b82f6";
-          if (status === "Ongoing") statusRgb = "eab308";
-          if (status === "Suspend") statusRgb = "ef4444";
-
-          cell.s.fill.fgColor.rgb = statusRgb;
-          cell.s.font = { color: { rgb: "FFFFFF" }, bold: true };
-          cell.s.alignment = { horizontal: "center", vertical: "middle" };
-        }
-      }
-
-      // 標題文字加粗（可選：如果你想讓標題更明顯）
-      if (
-        typeof cell.v === "string" &&
-        cell.v.trim() &&
-        [
+        // B. 處理標題加粗
+        const titles = [
           "Meeting Minutes",
           "Participants",
           "Meeting Agendas",
           "Issues",
           "Slides",
           "Action Items",
-        ].includes(cell.v.trim())
-      ) {
-        cell.s.font = { ...(cell.s.font || {}), bold: true, sz: 14 };
-        cell.s.alignment = { horizontal: "center", vertical: "middle" };
+        ];
+        if (titles.includes(cell.value?.toString() || "")) {
+          cell.font = { bold: true, size: 12 };
+          cell.alignment = { horizontal: "center", vertical: "middle" };
+        }
+
+        // C. 處理 Slides 超連結 (C 欄且在 Slides 範圍)
+        if (
+          colNumber === 3 &&
+          rowIdx >= slideDataStartRowIdx &&
+          rowIdx < actionItemsHeaderRowIdx - 1
+        ) {
+          if (cell.value && cell.value.toString().startsWith("http")) {
+            const url = cell.value.toString();
+            cell.value = {
+              text: url,
+              hyperlink: url,
+              tooltip: "點擊開啟投影片",
+            };
+            cell.font = { color: { argb: "FF0000FF" }, underline: true };
+          }
+        }
+      });
+    });
+
+    // ───────────────────────────────────────────────
+    // 4. 合併儲存格 (模擬你原本的合併邏輯)
+    // ───────────────────────────────────────────────
+    // 這裡採用較簡單的規則：如果該行某儲存格為空，則與前一個非空儲存格合併
+    rows.forEach((row, rIdx) => {
+      let startCol = -1;
+      for (let cIdx = 0; cIdx < row.length; cIdx++) {
+        const val = row[cIdx];
+        if (val !== "" && val !== null) {
+          if (startCol !== -1 && cIdx - startCol > 1) {
+            worksheet.mergeCells(rIdx + 1, startCol + 1, rIdx + 1, cIdx);
+          }
+          startCol = cIdx;
+        }
+        if (
+          cIdx === row.length - 1 &&
+          startCol !== -1 &&
+          cIdx - startCol >= 1
+        ) {
+          worksheet.mergeCells(rIdx + 1, startCol + 1, rIdx + 1, cIdx + 1);
+        }
       }
     });
 
-    // 欄寬建議（可調整）
-    ws["!cols"] = [
-      { wch: 8 }, // No. / Date label
-      { wch: 25 }, // Action / Name
-      { wch: 30 }, // Email
-      { wch: 18 }, // Role
-      { wch: 8 },
-      { wch: 8 },
-      { wch: 20 }, // Responsibility / Group
-      { wch: 15 }, // Deadline
-      { wch: 12 }, // Status / Present
-    ];
+    // ───────────────────────────────────────────────
+    // 5. 導出檔案 (原生 JavaScript 方式)
+    // ───────────────────────────────────────────────
+    const buffer = await workbook.xlsx.writeBuffer();
+    const fileDate = basic.date || new Date().toISOString().slice(0, 10);
+    const fileName = `會議記錄_${fileDate}.xlsx`;
 
-    // 寫入檔案
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Meeting Minutes");
-    XLSX.writeFile(
-      wb,
-      `會議記錄_${basic.date || new Date().toISOString().slice(0, 10)}.xlsx`,
-    );
+    // 建立 Blob 物件
+    const blob = new Blob([buffer], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+
+    // 建立指向 Blob 的 URL
+    const url = window.URL.createObjectURL(blob);
+
+    // 建立隱藏的下載連結
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = fileName;
+
+    // 觸發點擊並移除連結
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+
+    // 釋放記憶體中的 URL 物件
+    window.URL.revokeObjectURL(url);
   };
 
   return (
