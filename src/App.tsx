@@ -156,6 +156,10 @@ export default function App() {
     // 1. 準備資料結構 (與原本 wsData 邏輯一致)
     // ───────────────────────────────────────────────
     const rows: any[][] = [];
+    const titleRows: number[] = [];
+    const subtitleRows: number[] = [];
+    const longContentRows: number[] = [];
+    titleRows.push(rows.length);
     rows.push(["Meeting Minutes", "", "", "", "", "", "", "", ""]);
     rows.push(["Date", "", basic.date, "", "", "", "", "", ""]);
     rows.push(["Time", "", basic.time, "", "", "", "", "", ""]);
@@ -164,15 +168,16 @@ export default function App() {
     rows.push(["Recorded by", "", basic.recordedBy, "", "", "", "", "", ""]);
     rows.push(["Objective", "", basic.objective, "", "", "", "", "", ""]);
 
+    titleRows.push(rows.length);
     rows.push(["Participants", "", "", "", "", "", "", "", ""]);
-    rows.push(["Name", "", "E-mail", "Role", "", "", "", "", "Present"]);
+    rows.push(["Name", "", "E-mail", "", "Role", "", "", "", "Present"]);
     participants.forEach((p) => {
       rows.push([
         p.name,
         "",
         p.email,
-        p.role,
         "",
+        p.role,
         "",
         "",
         "",
@@ -180,13 +185,19 @@ export default function App() {
       ]);
     });
 
+    titleRows.push(rows.length);
     rows.push(["Meeting Agendas", "", "", "", "", "", "", "", ""]);
+    longContentRows.push(rows.length);
     rows.push([basic.agendas, "", "", "", "", "", "", "", ""]);
 
+    titleRows.push(rows.length);
     rows.push(["Issues", "", "", "", "", "", "", "", ""]);
+    longContentRows.push(rows.length);
     rows.push([basic.issues, "", "", "", "", "", "", "", ""]);
 
+    titleRows.push(rows.length);
     rows.push(["Slides", "", "", "", "", "", "", "", ""]);
+    subtitleRows.push(rows.length);
     rows.push(["Group", "", "Slide URL", "", "", "", "", "", ""]);
 
     const slideDataStartRowIdx = rows.length; // 紀錄 Slides 開始行
@@ -194,16 +205,18 @@ export default function App() {
       rows.push([s.group, "", s.url, "", "", "", "", "", ""]);
     });
 
+    titleRows.push(rows.length);
     rows.push(["Action Items", "", "", "", "", "", "", "", ""]);
     const actionItemsHeaderRowIdx = rows.length;
+    subtitleRows.push(rows.length);
     rows.push([
       "No.",
       "Action Items",
       "",
       "",
       "",
-      "",
       "Responsibility",
+      "",
       "Deadline",
       "Status",
     ]);
@@ -216,12 +229,14 @@ export default function App() {
         "",
         "",
         "",
-        "",
         item.responsibility,
+        "",
         item.deadline,
         item.status,
       ]);
     });
+
+    const totalRows = rows.length;
 
     // 將所有資料寫入 worksheet
     worksheet.addRows(rows);
@@ -229,96 +244,18 @@ export default function App() {
     // ───────────────────────────────────────────────
     // 2. 欄寬設定
     // ───────────────────────────────────────────────
+    const ratio = 10 / 8.2;
     worksheet.columns = [
-      { width: 10 },
-      { width: 25 },
-      { width: 30 },
-      { width: 18 },
-      { width: 8 },
-      { width: 8 },
-      { width: 20 },
-      { width: 15 },
-      { width: 15 },
+      { width: 10.33 * ratio },
+      { width: 14.22 * ratio },
+      { width: 10.33 * ratio },
+      { width: 10.33 * ratio },
+      { width: 52.44 * ratio },
+      { width: 10.33 * ratio },
+      { width: 10.33 * ratio },
+      { width: 10.33 * ratio },
+      { width: 13.33 * ratio },
     ];
-
-    // ───────────────────────────────────────────────
-    // 3. 樣式、顏色、邊框與下拉選單
-    // ───────────────────────────────────────────────
-    worksheet.eachRow({ includeEmpty: true }, (row, rowNumber) => {
-      const rowIdx = rowNumber - 1; // ExcelJS 從 1 開始
-      const bgRgb = rowNumber % 2 !== 0 ? "FFB7E1CD" : "FFFFFFFF"; // 綠白交替
-
-      row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-        // 基本樣式
-        cell.fill = {
-          type: "pattern",
-          pattern: "solid",
-          fgColor: { argb: bgRgb },
-        };
-        cell.border = {
-          top: { style: "thin" },
-          left: { style: "thin" },
-          bottom: { style: "thin" },
-          right: { style: "thin" },
-        };
-        cell.alignment = {
-          wrapText: true,
-          vertical: "top",
-          horizontal: "left",
-        };
-        cell.font = { name: "Arial", size: 10, color: { argb: "FF000000" } };
-
-        // A. 處理 Status 欄位 (I 欄且在 Action Items 範圍)
-        if (colNumber === 9 && rowIdx >= actionItemsDataStartRowIdx) {
-          const status = cell.value?.toString();
-          let statusColor = "FF6B7280"; // 預設灰色
-          if (status === "Open") statusColor = "FF3B82F6";
-          if (status === "Ongoing") statusColor = "FFEAB308";
-          if (status === "Suspend") statusColor = "FFEF4444";
-
-          cell.font = { bold: true, color: { argb: statusColor } };
-          cell.alignment = { horizontal: "center", vertical: "middle" };
-
-          // 下拉選單
-          cell.dataValidation = {
-            type: "list",
-            allowBlank: true,
-            formulae: ['"Open,Ongoing,Suspend,Closed"'],
-          };
-        }
-
-        // B. 處理標題加粗
-        const titles = [
-          "Meeting Minutes",
-          "Participants",
-          "Meeting Agendas",
-          "Issues",
-          "Slides",
-          "Action Items",
-        ];
-        if (titles.includes(cell.value?.toString() || "")) {
-          cell.font = { bold: true, size: 12 };
-          cell.alignment = { horizontal: "center", vertical: "middle" };
-        }
-
-        // C. 處理 Slides 超連結 (C 欄且在 Slides 範圍)
-        if (
-          colNumber === 3 &&
-          rowIdx >= slideDataStartRowIdx &&
-          rowIdx < actionItemsHeaderRowIdx - 1
-        ) {
-          if (cell.value && cell.value.toString().startsWith("http")) {
-            const url = cell.value.toString();
-            cell.value = {
-              text: url,
-              hyperlink: url,
-              tooltip: "點擊開啟投影片",
-            };
-            cell.font = { color: { argb: "FF0000FF" }, underline: true };
-          }
-        }
-      });
-    });
 
     // ───────────────────────────────────────────────
     // 4. 合併儲存格 (模擬你原本的合併邏輯)
@@ -345,11 +282,149 @@ export default function App() {
     });
 
     // ───────────────────────────────────────────────
+    // 3. 樣式、顏色、邊框與下拉選單
+    // ───────────────────────────────────────────────
+    worksheet.eachRow({ includeEmpty: true }, (row, rowNumber) => {
+      const rowIdx = rowNumber - 1; // ExcelJS 從 1 開始
+      const bgRgb = rowNumber % 2 !== 0 ? "FFB7E1CD" : "FFFFFFFF"; // 綠白交替
+
+      row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+        // 設定全域字體 (例如：微軟正黑體 或 Calibri)
+        cell.font = {
+          name: "Calibri",
+          size: 12,
+          //   color: { argb: "FF000000" },
+        };
+
+        cell.fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: bgRgb },
+        };
+        cell.border = {
+          top: { style: "thin" },
+          left: { style: "thin" },
+          bottom: { style: "thin" },
+          right: { style: "thin" },
+        };
+        cell.alignment = {
+          vertical: "middle",
+          horizontal: "left",
+        };
+
+        // 設定 Status 欄位 (I 欄) 的下拉選單
+        if (rowIdx >= actionItemsDataStartRowIdx) {
+          cell.alignment = { horizontal: "center", vertical: "middle" };
+          if (colNumber === 9) {
+            cell.dataValidation = {
+              type: "list",
+              allowBlank: true,
+              formulae: ['"Open,Ongoing,Suspend,Closed"'],
+            };
+          }
+        }
+
+        // B. 處理標題加粗
+        if (titleRows.includes(rowIdx)) {
+          cell.font = {
+            bold: true,
+            size: rowIdx == 0 ? 16 : 12,
+            name: "Calibri",
+          };
+          cell.alignment = { horizontal: "center", vertical: "middle" };
+        }
+        if (subtitleRows.includes(rowIdx)) {
+          cell.alignment = { horizontal: "center", vertical: "middle" };
+        }
+
+        // C. 處理 Slides 超連結 (C 欄且在 Slides 範圍)
+        if (cell.value && cell.value.toString().startsWith("http")) {
+          const url = cell.value.toString();
+          cell.value = {
+            text: url,
+            hyperlink: url,
+            tooltip: "點擊開啟投影片",
+          };
+          cell.font = {
+            // name: "Microsoft JhengHei",
+            size: 12,
+            color: { argb: "FF0000FF" },
+            underline: true,
+          };
+        }
+      });
+
+      if (longContentRows.includes(rowIdx)) {
+        let maxLines = 1;
+        row.eachCell({ includeEmpty: true }, (cell) => {
+          if (cell.value) {
+            const text = cell.value.toString();
+            const lines = text.split("\n").length + 1; // 計算換行數
+            maxLines = Math.max(maxLines, lines);
+          }
+          cell.alignment.wrapText = true;
+        });
+
+        if (maxLines > 1) {
+          row.height = maxLines * 15.6;
+        }
+      }
+    });
+
+    // ───────────────────────────────────────────────
+    // 4. 加入條件式格式 (修正版)
+    // ───────────────────────────────────────────────
+    const statusRange = `I${actionItemsDataStartRowIdx + 1}:I${totalRows}`;
+
+    // 如果這行報錯，請將 worksheet 改為 (worksheet as any)
+    (worksheet as any).addConditionalFormatting({
+      ref: statusRange,
+      rules: [
+        {
+          type: "cellIs",
+          operator: "equal",
+          priority: 1, // 加入優先權通常能增加穩定性
+          formulae: ['"Open"'],
+          style: {
+            font: { color: { argb: "FF3B82F6" }, bold: true },
+          },
+        },
+        {
+          type: "cellIs",
+          operator: "equal",
+          priority: 2,
+          formulae: ['"Ongoing"'],
+          style: {
+            font: { color: { argb: "FFEAB308" }, bold: true },
+          },
+        },
+        {
+          type: "cellIs",
+          operator: "equal",
+          priority: 3,
+          formulae: ['"Suspend"'],
+          style: {
+            font: { color: { argb: "FFEF4444" }, bold: true },
+          },
+        },
+        {
+          type: "cellIs",
+          operator: "equal",
+          priority: 4,
+          formulae: ['"Closed"'],
+          style: {
+            font: { color: { argb: "FF6B7280" }, bold: true },
+          },
+        },
+      ],
+    });
+
+    // ───────────────────────────────────────────────
     // 5. 導出檔案 (原生 JavaScript 方式)
     // ───────────────────────────────────────────────
     const buffer = await workbook.xlsx.writeBuffer();
     const fileDate = basic.date || new Date().toISOString().slice(0, 10);
-    const fileName = `會議記錄_${fileDate}.xlsx`;
+    const fileName = `Meeting Minutes ${fileDate}.xlsx`;
 
     // 建立 Blob 物件
     const blob = new Blob([buffer], {
