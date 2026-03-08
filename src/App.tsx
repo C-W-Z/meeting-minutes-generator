@@ -1,6 +1,30 @@
-import { useState, type JSX } from "react";
+"use client";
+
+import { useState } from "react";
 import { Plus, Trash2, ArrowUp, ArrowDown } from "lucide-react";
 import ExcelJS from "exceljs";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
 
 // ─── Types ────────────────────────────────────────────────
 
@@ -21,10 +45,10 @@ interface Slide {
 type Status = "Open" | "Ongoing" | "Suspend" | "Closed";
 
 const statusColor: Record<Status, string> = {
-  Open: "#4285F4",
-  Ongoing: "#FBBC04",
-  Suspend: "#FF0000",
-  Closed: "#000000",
+  Open: "#3b82f6",
+  Ongoing: "#eab308",
+  Suspend: "#ef4444",
+  Closed: "#6b7280",
 };
 
 interface ActionItem {
@@ -48,23 +72,12 @@ type BasicInfo = {
 
 // ─── Reusable Editable Table ─────────────────────────────────
 
-interface ColumnConfig<T> {
+type ColumnConfig<T> = {
   key: keyof T;
   label: string;
   type?: "text" | "date" | "checkbox" | "select";
-  options?: string[];
-  width?: string;
-  render?: (value: any, onChange: (v: any) => void) => JSX.Element;
-}
-
-interface EditableTableProps<T> {
-  title: string;
-  items: T[];
-  setItems: React.Dispatch<React.SetStateAction<T[]>>;
-  columns: ColumnConfig<T>[];
-  emptyItem: () => T;
-  getId: (item: T) => string;
-}
+  options?: Status[];
+};
 
 function EditableTable<T extends { id: string }>({
   title,
@@ -72,15 +85,17 @@ function EditableTable<T extends { id: string }>({
   setItems,
   columns,
   emptyItem,
-  getId,
-}: EditableTableProps<T>) {
-  const addItem = () => {
-    setItems((prev) => [...prev, emptyItem()]);
-  };
+}: {
+  title: string;
+  items: T[];
+  setItems: React.Dispatch<React.SetStateAction<T[]>>;
+  columns: ColumnConfig<T>[];
+  emptyItem: () => T;
+}) {
+  const addItem = () => setItems((prev) => [...prev, emptyItem()]);
 
-  const deleteItem = (id: string) => {
-    setItems((prev) => prev.filter((item) => getId(item) !== id));
-  };
+  const deleteItem = (id: string) =>
+    setItems((prev) => prev.filter((item) => item.id !== id));
 
   const moveItem = (index: number, direction: "up" | "down") => {
     if (
@@ -90,10 +105,10 @@ function EditableTable<T extends { id: string }>({
       return;
 
     setItems((prev) => {
-      const newItems = [...prev];
+      const copy = [...prev];
       const target = direction === "up" ? index - 1 : index + 1;
-      [newItems[index], newItems[target]] = [newItems[target], newItems[index]];
-      return newItems;
+      [copy[index], copy[target]] = [copy[target], copy[index]];
+      return copy;
     });
   };
 
@@ -104,123 +119,445 @@ function EditableTable<T extends { id: string }>({
   };
 
   return (
-    <section>
-      <div className="flex justify-between items-center mb-4">
-        <h2 className="text-xl font-semibold text-emerald-700">{title}</h2>
-        <button
-          onClick={addItem}
-          className="flex items-center gap-2 bg-emerald-600 text-white px-4 py-2 rounded-lg hover:bg-emerald-700 transition-colors"
-        >
-          <Plus size={18} /> 新增
-        </button>
-      </div>
+    <Card>
+      <CardHeader className="pb-3">
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-xl">{title}</CardTitle>
+          <Button variant="outline" size="sm" onClick={addItem}>
+            <Plus className="mr-2 h-4 w-4" />
+            新增
+          </Button>
+        </div>
+      </CardHeader>
+      <CardContent>
+        <div className="rounded-md border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                {columns.map((col) => (
+                  <TableHead key={String(col.key)}>{col.label}</TableHead>
+                ))}
+                <TableHead className="w-24 text-right">操作</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {items.map((item, index) => (
+                <TableRow key={item.id}>
+                  {columns.map((col) => {
+                    const value = item[col.key];
+                    const onChange = (v: any) => updateItem(index, col.key, v);
 
-      <table className="w-full border-collapse">
-        <thead className="bg-emerald-100">
-          <tr>
-            {columns.map((col) => (
-              <th key={String(col.key)} className="p-3 text-left">
-                {col.label}
-              </th>
-            ))}
-            <th className="p-3 w-32"></th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((item, index) => (
-            <tr key={getId(item)} className="border-b hover:bg-gray-50">
-              {columns.map((col) => {
-                const value = item[col.key];
-                const onChange = (v: any) => updateItem(index, col.key, v);
+                    if (col.type === "checkbox") {
+                      return (
+                        <TableCell
+                          key={String(col.key)}
+                          className="text-center"
+                        >
+                          <Checkbox
+                            checked={!!value}
+                            onCheckedChange={onChange}
+                          />
+                        </TableCell>
+                      );
+                    }
 
-                let inputElement: JSX.Element;
+                    if (col.type === "date") {
+                      return (
+                        <TableCell key={String(col.key)}>
+                          <Input
+                            type="date"
+                            value={value as string}
+                            onChange={(e) => onChange(e.target.value)}
+                          />
+                        </TableCell>
+                      );
+                    }
 
-                switch (col.type) {
-                  case "checkbox":
-                    inputElement = (
-                      <input
-                        type="checkbox"
-                        checked={!!value}
-                        onChange={(e) => onChange(e.target.checked)}
-                        className="mx-auto block"
-                      />
+                    if (col.type === "select") {
+                      return (
+                        <TableCell key={String(col.key)}>
+                          <Select
+                            value={value as Status}
+                            onValueChange={(v) => onChange(v)}
+                          >
+                            <SelectTrigger
+                              className="w-full"
+                              style={{
+                                backgroundColor:
+                                  statusColor[value as Status] + "22",
+                              }}
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {col.options?.map((opt) => (
+                                <SelectItem key={opt} value={opt}>
+                                  {opt}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </TableCell>
+                      );
+                    }
+
+                    return (
+                      <TableCell key={String(col.key)}>
+                        <Input
+                          value={value as string}
+                          onChange={(e) => onChange(e.target.value)}
+                        />
+                      </TableCell>
                     );
-                    break;
-                  case "date":
-                    inputElement = (
-                      <input
-                        type="date"
-                        value={value as string}
-                        onChange={(e) => onChange(e.target.value)}
-                        className="w-full p-2 border rounded"
-                      />
-                    );
-                    break;
-                  case "select":
-                    inputElement = (
-                      <select
-                        value={value as string}
-                        onChange={(e) => onChange(e.target.value)}
-                        className="w-full p-2 border rounded"
-                        style={{
-                          backgroundColor:
-                            col.key === "status"
-                              ? (statusColor as any)[value as string] + "22"
-                              : undefined,
-                        }}
+                  })}
+
+                  <TableCell className="text-right">
+                    <div className="flex items-center justify-end gap-1">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => moveItem(index, "up")}
+                        disabled={index === 0}
                       >
-                        {col.options?.map((opt) => (
-                          <option key={opt} value={opt}>
-                            {opt}
-                          </option>
-                        ))}
-                      </select>
-                    );
-                    break;
-                  default:
-                    inputElement = (
-                      <input
-                        type="text"
-                        value={value as string}
-                        onChange={(e) => onChange(e.target.value)}
-                        className="w-full p-2 border rounded"
-                      />
-                    );
-                }
-
-                return <td key={String(col.key)}>{inputElement}</td>;
-              })}
-
-              <td>
-                <div className="flex gap-2 justify-end">
-                  <button
-                    onClick={() => moveItem(index, "up")}
-                    disabled={index === 0}
-                    className="disabled:opacity-30"
-                  >
-                    <ArrowUp size={16} />
-                  </button>
-                  <button
-                    onClick={() => moveItem(index, "down")}
-                    disabled={index === items.length - 1}
-                    className="disabled:opacity-30"
-                  >
-                    <ArrowDown size={16} />
-                  </button>
-                  <button
-                    onClick={() => deleteItem(getId(item))}
-                    className="text-red-600 hover:text-red-800"
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </section>
+                        <ArrowUp className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => moveItem(index, "down")}
+                        disabled={index === items.length - 1}
+                      >
+                        <ArrowDown className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="text-destructive hover:text-destructive/90"
+                        onClick={() => deleteItem(item.id)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      </CardContent>
+    </Card>
   );
+}
+
+async function generateExcel(
+  basic: BasicInfo,
+  participants: Participant[],
+  slides: Slide[],
+  actionItems: ActionItem[],
+): Promise<void> {
+  const workbook = new ExcelJS.Workbook();
+  const worksheet = workbook.addWorksheet("Meeting Minutes");
+
+  // ───────────────────────────────────────────────
+  // 1. 準備資料結構 (與原本 wsData 邏輯一致)
+  // ───────────────────────────────────────────────
+  const rows: any[][] = [];
+  const titleRows: number[] = [];
+  const subtitleRows: number[] = [];
+  const longContentRows: number[] = [];
+  titleRows.push(rows.length);
+  rows.push(["Meeting Minutes", "", "", "", "", "", "", "", ""]);
+  rows.push(["Date", "", basic.date, "", "", "", "", "", ""]);
+  rows.push(["Time", "", basic.time, "", "", "", "", "", ""]);
+  rows.push(["Location", "", basic.location, "", "", "", "", "", ""]);
+  rows.push(["Facilitator", "", basic.facilitator, "", "", "", "", "", ""]);
+  rows.push(["Recorded by", "", basic.recordedBy, "", "", "", "", "", ""]);
+  rows.push(["Objective", "", basic.objective, "", "", "", "", "", ""]);
+
+  titleRows.push(rows.length);
+  rows.push(["Participants", "", "", "", "", "", "", "", ""]);
+  rows.push(["Name", "", "E-mail", "", "Role", "", "", "", "Present"]);
+  participants.forEach((p) => {
+    rows.push([
+      p.name,
+      "",
+      p.email,
+      "",
+      p.role,
+      "",
+      "",
+      "",
+      p.present ? "是" : "否",
+    ]);
+  });
+
+  titleRows.push(rows.length);
+  rows.push(["Meeting Agendas", "", "", "", "", "", "", "", ""]);
+  longContentRows.push(rows.length);
+  rows.push([basic.agendas, "", "", "", "", "", "", "", ""]);
+
+  titleRows.push(rows.length);
+  rows.push(["Issues", "", "", "", "", "", "", "", ""]);
+  longContentRows.push(rows.length);
+  rows.push([basic.issues, "", "", "", "", "", "", "", ""]);
+
+  titleRows.push(rows.length);
+  rows.push(["Slides", "", "", "", "", "", "", "", ""]);
+  subtitleRows.push(rows.length);
+  rows.push(["Group", "", "Slide URL", "", "", "", "", "", ""]);
+  slides.forEach((s) => {
+    rows.push([s.group, "", s.url, "", "", "", "", "", ""]);
+  });
+
+  titleRows.push(rows.length);
+  rows.push(["Action Items", "", "", "", "", "", "", "", ""]);
+  subtitleRows.push(rows.length);
+  rows.push([
+    "No.",
+    "Action Items",
+    "",
+    "",
+    "",
+    "Responsibility",
+    "",
+    "Deadline",
+    "Status",
+  ]);
+
+  const actionItemsDataStartRowIdx = rows.length; // 真正數據開始行
+  actionItems.forEach((item, idx) => {
+    rows.push([
+      idx + 1,
+      item.action,
+      "",
+      "",
+      "",
+      item.responsibility,
+      "",
+      item.deadline,
+      item.status,
+    ]);
+  });
+
+  const totalRows = rows.length;
+
+  // 將所有資料寫入 worksheet
+  worksheet.addRows(rows);
+
+  // ───────────────────────────────────────────────
+  // 2. 欄寬設定
+  // ───────────────────────────────────────────────
+  const ratio = 10 / 8.2;
+  worksheet.columns = [
+    { width: 10.33 * ratio },
+    { width: 14.22 * ratio },
+    { width: 10.33 * ratio },
+    { width: 10.33 * ratio },
+    { width: 52.44 * ratio },
+    { width: 10.33 * ratio },
+    { width: 10.33 * ratio },
+    { width: 10.33 * ratio },
+    { width: 13.33 * ratio },
+  ];
+
+  // ───────────────────────────────────────────────
+  // 4. 合併儲存格 (模擬你原本的合併邏輯)
+  // ───────────────────────────────────────────────
+  // 這裡採用較簡單的規則：如果該行某儲存格為空，則與前一個非空儲存格合併
+  rows.forEach((row, rIdx) => {
+    let startCol = -1;
+    for (let cIdx = 0; cIdx < row.length; cIdx++) {
+      const val = row[cIdx];
+      if (val !== "" && val !== null) {
+        if (startCol !== -1 && cIdx - startCol > 1) {
+          worksheet.mergeCells(rIdx + 1, startCol + 1, rIdx + 1, cIdx);
+        }
+        startCol = cIdx;
+      }
+      if (cIdx === row.length - 1 && startCol !== -1 && cIdx - startCol >= 1) {
+        worksheet.mergeCells(rIdx + 1, startCol + 1, rIdx + 1, cIdx + 1);
+      }
+    }
+  });
+
+  // ───────────────────────────────────────────────
+  // 3. 樣式、顏色、邊框與下拉選單
+  // ───────────────────────────────────────────────
+  worksheet.eachRow({ includeEmpty: true }, (row, rowNumber) => {
+    const rowIdx = rowNumber - 1; // ExcelJS 從 1 開始
+    const bgRgb = rowNumber % 2 !== 0 ? "FFB7E1CD" : "FFFFFFFF"; // 綠白交替
+
+    row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+      // 設定全域字體 (例如：微軟正黑體 或 Calibri)
+      cell.font = {
+        name: "Calibri",
+        size: 12,
+        color: { argb: "FF000000" },
+      };
+
+      cell.fill = {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: { argb: bgRgb },
+      };
+      cell.border = {
+        top: { style: "thin" },
+        left: { style: "thin" },
+        bottom: { style: "thin" },
+        right: { style: "thin" },
+      };
+      cell.alignment = {
+        vertical: "middle",
+        horizontal: "left",
+      };
+
+      // 設定 Status 欄位 (I 欄) 的下拉選單
+      if (rowIdx >= actionItemsDataStartRowIdx) {
+        cell.alignment = { horizontal: "center", vertical: "middle" };
+        if (colNumber === 9) {
+          cell.dataValidation = {
+            type: "list",
+            allowBlank: true,
+            formulae: ['"Open,Ongoing,Suspend,Closed"'],
+          };
+        }
+      }
+
+      // B. 處理標題加粗
+      if (titleRows.includes(rowIdx)) {
+        cell.font = {
+          bold: true,
+          size: rowIdx == 0 ? 16 : 12,
+          name: "Calibri",
+        };
+        cell.alignment = { horizontal: "center", vertical: "middle" };
+      }
+      if (subtitleRows.includes(rowIdx)) {
+        cell.alignment = { horizontal: "center", vertical: "middle" };
+      }
+
+      // C. 處理 Slides 超連結 (C 欄且在 Slides 範圍)
+      if (cell.value && cell.value.toString().startsWith("http")) {
+        const url = cell.value.toString();
+        cell.value = {
+          text: url,
+          hyperlink: url,
+          tooltip: "點擊開啟投影片",
+        };
+        // TODO: 不知道為何無效
+        cell.font = {
+          name: "Calibri",
+          size: 12,
+          color: { argb: "FF0000FF" },
+          underline: true,
+        };
+      }
+    });
+
+    if (longContentRows.includes(rowIdx)) {
+      let maxLines = 1;
+      row.eachCell({ includeEmpty: true }, (cell) => {
+        if (cell.value) {
+          const text = cell.value.toString();
+          const lines = text.split("\n").length + 1; // 計算換行數
+          maxLines = Math.max(maxLines, lines);
+        }
+        cell.alignment.wrapText = true;
+      });
+
+      if (maxLines > 1) {
+        row.height = maxLines * 15.6;
+      }
+    }
+  });
+
+  // ───────────────────────────────────────────────
+  // 4. 加入條件式格式 (修正版)
+  // ───────────────────────────────────────────────
+  const statusRange = `I${actionItemsDataStartRowIdx + 1}:I${totalRows}`;
+
+  // 如果這行報錯，請將 worksheet 改為 (worksheet as any)
+  worksheet.addConditionalFormatting({
+    ref: statusRange,
+    rules: [
+      {
+        type: "cellIs",
+        operator: "equal",
+        priority: 1, // 加入優先權通常能增加穩定性
+        formulae: ['"Open"'],
+        style: {
+          font: {
+            color: { argb: statusColor["Open"].replace("#", "FF") },
+            bold: true,
+          },
+        },
+      },
+      {
+        type: "cellIs",
+        operator: "equal",
+        priority: 2,
+        formulae: ['"Ongoing"'],
+        style: {
+          font: {
+            color: { argb: statusColor["Ongoing"].replace("#", "FF") },
+            bold: true,
+          },
+        },
+      },
+      {
+        type: "cellIs",
+        operator: "equal",
+        priority: 3,
+        formulae: ['"Suspend"'],
+        style: {
+          font: {
+            color: { argb: statusColor["Suspend"].replace("#", "FF") },
+            bold: true,
+          },
+        },
+      },
+      {
+        type: "cellIs",
+        operator: "equal",
+        priority: 4,
+        formulae: ['"Closed"'],
+        style: {
+          font: {
+            color: { argb: statusColor["Closed"].replace("#", "FF") },
+            bold: true,
+          },
+        },
+      },
+    ],
+  });
+
+  // ───────────────────────────────────────────────
+  // 5. 導出檔案 (原生 JavaScript 方式)
+  // ───────────────────────────────────────────────
+  const buffer = await workbook.xlsx.writeBuffer();
+  const fileDate = basic.date || new Date().toISOString().slice(0, 10);
+  const fileName = `Meeting Minutes ${fileDate}.xlsx`;
+
+  // 建立 Blob 物件
+  const blob = new Blob([buffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+
+  // 建立指向 Blob 的 URL
+  const url = window.URL.createObjectURL(blob);
+
+  // 建立隱藏的下載連結
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+
+  // 觸發點擊並移除連結
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+
+  // 釋放記憶體中的 URL 物件
+  window.URL.revokeObjectURL(url);
 }
 
 // ─── Main Component ───────────────────────────────────────────
@@ -238,7 +575,6 @@ export default function MeetingMinutesGenerator() {
   });
 
   const [participants, setParticipants] = useState<Participant[]>([
-    // ...你的初始資料
     {
       id: "1",
       name: "張小華",
@@ -287,416 +623,110 @@ export default function MeetingMinutesGenerator() {
     },
   ]);
 
-  // ─── Excel Generation ───────────────────────────────────────
-
-  // 一鍵產生 Excel（完美還原截圖樣式）
-  const generateExcel = async () => {
-    const workbook = new ExcelJS.Workbook();
-    const worksheet = workbook.addWorksheet("Meeting Minutes");
-
-    // ───────────────────────────────────────────────
-    // 1. 準備資料結構 (與原本 wsData 邏輯一致)
-    // ───────────────────────────────────────────────
-    const rows: any[][] = [];
-    const titleRows: number[] = [];
-    const subtitleRows: number[] = [];
-    const longContentRows: number[] = [];
-    titleRows.push(rows.length);
-    rows.push(["Meeting Minutes", "", "", "", "", "", "", "", ""]);
-    rows.push(["Date", "", basic.date, "", "", "", "", "", ""]);
-    rows.push(["Time", "", basic.time, "", "", "", "", "", ""]);
-    rows.push(["Location", "", basic.location, "", "", "", "", "", ""]);
-    rows.push(["Facilitator", "", basic.facilitator, "", "", "", "", "", ""]);
-    rows.push(["Recorded by", "", basic.recordedBy, "", "", "", "", "", ""]);
-    rows.push(["Objective", "", basic.objective, "", "", "", "", "", ""]);
-
-    titleRows.push(rows.length);
-    rows.push(["Participants", "", "", "", "", "", "", "", ""]);
-    rows.push(["Name", "", "E-mail", "", "Role", "", "", "", "Present"]);
-    participants.forEach((p) => {
-      rows.push([
-        p.name,
-        "",
-        p.email,
-        "",
-        p.role,
-        "",
-        "",
-        "",
-        p.present ? "是" : "否",
-      ]);
-    });
-
-    titleRows.push(rows.length);
-    rows.push(["Meeting Agendas", "", "", "", "", "", "", "", ""]);
-    longContentRows.push(rows.length);
-    rows.push([basic.agendas, "", "", "", "", "", "", "", ""]);
-
-    titleRows.push(rows.length);
-    rows.push(["Issues", "", "", "", "", "", "", "", ""]);
-    longContentRows.push(rows.length);
-    rows.push([basic.issues, "", "", "", "", "", "", "", ""]);
-
-    titleRows.push(rows.length);
-    rows.push(["Slides", "", "", "", "", "", "", "", ""]);
-    subtitleRows.push(rows.length);
-    rows.push(["Group", "", "Slide URL", "", "", "", "", "", ""]);
-    slides.forEach((s) => {
-      rows.push([s.group, "", s.url, "", "", "", "", "", ""]);
-    });
-
-    titleRows.push(rows.length);
-    rows.push(["Action Items", "", "", "", "", "", "", "", ""]);
-    subtitleRows.push(rows.length);
-    rows.push([
-      "No.",
-      "Action Items",
-      "",
-      "",
-      "",
-      "Responsibility",
-      "",
-      "Deadline",
-      "Status",
-    ]);
-
-    const actionItemsDataStartRowIdx = rows.length; // 真正數據開始行
-    actionItems.forEach((item, idx) => {
-      rows.push([
-        idx + 1,
-        item.action,
-        "",
-        "",
-        "",
-        item.responsibility,
-        "",
-        item.deadline,
-        item.status,
-      ]);
-    });
-
-    const totalRows = rows.length;
-
-    // 將所有資料寫入 worksheet
-    worksheet.addRows(rows);
-
-    // ───────────────────────────────────────────────
-    // 2. 欄寬設定
-    // ───────────────────────────────────────────────
-    const ratio = 10 / 8.2;
-    worksheet.columns = [
-      { width: 10.33 * ratio },
-      { width: 14.22 * ratio },
-      { width: 10.33 * ratio },
-      { width: 10.33 * ratio },
-      { width: 52.44 * ratio },
-      { width: 10.33 * ratio },
-      { width: 10.33 * ratio },
-      { width: 10.33 * ratio },
-      { width: 13.33 * ratio },
-    ];
-
-    // ───────────────────────────────────────────────
-    // 4. 合併儲存格 (模擬你原本的合併邏輯)
-    // ───────────────────────────────────────────────
-    // 這裡採用較簡單的規則：如果該行某儲存格為空，則與前一個非空儲存格合併
-    rows.forEach((row, rIdx) => {
-      let startCol = -1;
-      for (let cIdx = 0; cIdx < row.length; cIdx++) {
-        const val = row[cIdx];
-        if (val !== "" && val !== null) {
-          if (startCol !== -1 && cIdx - startCol > 1) {
-            worksheet.mergeCells(rIdx + 1, startCol + 1, rIdx + 1, cIdx);
-          }
-          startCol = cIdx;
-        }
-        if (
-          cIdx === row.length - 1 &&
-          startCol !== -1 &&
-          cIdx - startCol >= 1
-        ) {
-          worksheet.mergeCells(rIdx + 1, startCol + 1, rIdx + 1, cIdx + 1);
-        }
-      }
-    });
-
-    // ───────────────────────────────────────────────
-    // 3. 樣式、顏色、邊框與下拉選單
-    // ───────────────────────────────────────────────
-    worksheet.eachRow({ includeEmpty: true }, (row, rowNumber) => {
-      const rowIdx = rowNumber - 1; // ExcelJS 從 1 開始
-      const bgRgb = rowNumber % 2 !== 0 ? "FFB7E1CD" : "FFFFFFFF"; // 綠白交替
-
-      row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-        // 設定全域字體 (例如：微軟正黑體 或 Calibri)
-        cell.font = {
-          name: "Calibri",
-          size: 12,
-          color: { argb: "FF000000" },
-        };
-
-        cell.fill = {
-          type: "pattern",
-          pattern: "solid",
-          fgColor: { argb: bgRgb },
-        };
-        cell.border = {
-          top: { style: "thin" },
-          left: { style: "thin" },
-          bottom: { style: "thin" },
-          right: { style: "thin" },
-        };
-        cell.alignment = {
-          vertical: "middle",
-          horizontal: "left",
-        };
-
-        // 設定 Status 欄位 (I 欄) 的下拉選單
-        if (rowIdx >= actionItemsDataStartRowIdx) {
-          cell.alignment = { horizontal: "center", vertical: "middle" };
-          if (colNumber === 9) {
-            cell.dataValidation = {
-              type: "list",
-              allowBlank: true,
-              formulae: ['"Open,Ongoing,Suspend,Closed"'],
-            };
-          }
-        }
-
-        // B. 處理標題加粗
-        if (titleRows.includes(rowIdx)) {
-          cell.font = {
-            bold: true,
-            size: rowIdx == 0 ? 16 : 12,
-            name: "Calibri",
-          };
-          cell.alignment = { horizontal: "center", vertical: "middle" };
-        }
-        if (subtitleRows.includes(rowIdx)) {
-          cell.alignment = { horizontal: "center", vertical: "middle" };
-        }
-
-        // C. 處理 Slides 超連結 (C 欄且在 Slides 範圍)
-        if (cell.value && cell.value.toString().startsWith("http")) {
-          const url = cell.value.toString();
-          cell.value = {
-            text: url,
-            hyperlink: url,
-            tooltip: "點擊開啟投影片",
-          };
-          // TODO: 不知道為何無效
-          cell.font = {
-            name: "Calibri",
-            size: 12,
-            color: { argb: "FF0000FF" },
-            underline: true,
-          };
-        }
-      });
-
-      if (longContentRows.includes(rowIdx)) {
-        let maxLines = 1;
-        row.eachCell({ includeEmpty: true }, (cell) => {
-          if (cell.value) {
-            const text = cell.value.toString();
-            const lines = text.split("\n").length + 1; // 計算換行數
-            maxLines = Math.max(maxLines, lines);
-          }
-          cell.alignment.wrapText = true;
-        });
-
-        if (maxLines > 1) {
-          row.height = maxLines * 15.6;
-        }
-      }
-    });
-
-    // ───────────────────────────────────────────────
-    // 4. 加入條件式格式 (修正版)
-    // ───────────────────────────────────────────────
-    const statusRange = `I${actionItemsDataStartRowIdx + 1}:I${totalRows}`;
-
-    // 如果這行報錯，請將 worksheet 改為 (worksheet as any)
-    worksheet.addConditionalFormatting({
-      ref: statusRange,
-      rules: [
-        {
-          type: "cellIs",
-          operator: "equal",
-          priority: 1, // 加入優先權通常能增加穩定性
-          formulae: ['"Open"'],
-          style: {
-            font: { color: { argb: statusColor["Open"].replace("#", "FF") }, bold: true },
-          },
-        },
-        {
-          type: "cellIs",
-          operator: "equal",
-          priority: 2,
-          formulae: ['"Ongoing"'],
-          style: {
-            font: { color: { argb: statusColor["Ongoing"].replace("#", "FF") }, bold: true },
-          },
-        },
-        {
-          type: "cellIs",
-          operator: "equal",
-          priority: 3,
-          formulae: ['"Suspend"'],
-          style: {
-            font: { color: { argb: statusColor["Suspend"].replace("#", "FF") }, bold: true },
-          },
-        },
-        {
-          type: "cellIs",
-          operator: "equal",
-          priority: 4,
-          formulae: ['"Closed"'],
-          style: {
-            font: { color: { argb: statusColor["Closed"].replace("#", "FF") }, bold: true },
-          },
-        },
-      ],
-    });
-
-    // ───────────────────────────────────────────────
-    // 5. 導出檔案 (原生 JavaScript 方式)
-    // ───────────────────────────────────────────────
-    const buffer = await workbook.xlsx.writeBuffer();
-    const fileDate = basic.date || new Date().toISOString().slice(0, 10);
-    const fileName = `Meeting Minutes ${fileDate}.xlsx`;
-
-    // 建立 Blob 物件
-    const blob = new Blob([buffer], {
-      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    });
-
-    // 建立指向 Blob 的 URL
-    const url = window.URL.createObjectURL(blob);
-
-    // 建立隱藏的下載連結
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = fileName;
-
-    // 觸發點擊並移除連結
-    document.body.appendChild(anchor);
-    anchor.click();
-    document.body.removeChild(anchor);
-
-    // 釋放記憶體中的 URL 物件
-    window.URL.revokeObjectURL(url);
-  };
-
-  const basicFields = [
-    { key: "date", label: "日期", inputType: "date" },
-    { key: "time", label: "時間", inputType: "text" },
-    { key: "location", label: "地點", inputType: "text" },
-    { key: "facilitator", label: "主持人", inputType: "text" },
-    { key: "recordedBy", label: "記錄者", inputType: "text" },
-    { key: "objective", label: "會議目標", inputType: "textarea" },
-  ] as const;
-
-  // ─── Render ─────────────────────────────────────────────────
-
   return (
-    <div className="min-h-screen bg-slate-50 py-8 px-4">
-      <div className="max-w-5xl mx-auto bg-white shadow-xl rounded-2xl overflow-hidden">
+    <div className="min-h-screen bg-slate-50/50 py-10 px-4">
+      <div className="mx-auto max-w-5xl space-y-10">
         {/* Header */}
-        <div className="bg-gradient-to-r from-emerald-600 to-teal-600 text-white p-8 text-center">
-          <h1 className="text-4xl font-bold">會議記錄產生器</h1>
-          <p className="mt-2 opacity-90">填寫完畢後一鍵匯出精美 Excel</p>
-        </div>
+        <Card className="border-none bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-lg">
+          <CardHeader className="text-center pb-6 pt-10">
+            <CardTitle className="text-4xl font-bold">會議記錄產生器</CardTitle>
+            <p className="mt-3 opacity-90">
+              填寫完成後點擊下方按鈕，一鍵匯出精美 Excel
+            </p>
+          </CardHeader>
+        </Card>
 
-        <div className="p-8 space-y-12">
+        <div className="space-y-10">
           {/* 基本資訊 */}
-          <section>
-            <h2 className="text-xl font-semibold text-emerald-700 mb-5">
-              基本資訊
-            </h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {basicFields.map((field) => {
-                const value = basic[field.key];
+          <Card>
+            <CardHeader>
+              <CardTitle>基本資訊</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                {/* 日期 */}
+                <div className="space-y-2">
+                  <Label htmlFor="date">會議日期</Label>
+                  <Input
+                    id="date"
+                    type="date"
+                    value={basic.date}
+                    onChange={(e) =>
+                      setBasic((p) => ({ ...p, date: e.target.value }))
+                    }
+                  />
+                </div>
 
-                return (
-                  <div key={field.key}>
-                    <label className="block text-sm font-medium mb-1">
-                      {field.label}
-                    </label>
+                {/* 時間 */}
+                <div className="space-y-2">
+                  <Label htmlFor="time">會議時間</Label>
+                  <Input
+                    id="time"
+                    placeholder="例如：14:00-15:30"
+                    value={basic.time}
+                    onChange={(e) =>
+                      setBasic((p) => ({ ...p, time: e.target.value }))
+                    }
+                  />
+                </div>
 
-                    {field.inputType === "textarea" ? (
-                      <textarea
-                        value={value}
-                        onChange={(e) =>
-                          setBasic((prev) => ({
-                            ...prev,
-                            [field.key]: e.target.value,
-                          }))
-                        }
-                        className="w-full h-28 border border-gray-300 rounded-lg p-3 resize-y"
-                      />
-                    ) : field.inputType === "date" ? (
-                      <input
-                        type="date"
-                        value={value}
-                        onChange={(e) =>
-                          setBasic((prev) => ({
-                            ...prev,
-                            [field.key]: e.target.value,
-                          }))
-                        }
-                        className="w-full border border-gray-300 rounded-lg p-3"
-                      />
-                    ) : (
-                      <input
-                        type="text"
-                        value={value}
-                        onChange={(e) =>
-                          setBasic((prev) => ({
-                            ...prev,
-                            [field.key]: e.target.value,
-                          }))
-                        }
-                        className="w-full border border-gray-300 rounded-lg p-3"
-                      />
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
+                {/* 地點 */}
+                <div className="space-y-2">
+                  <Label htmlFor="location">會議地點</Label>
+                  <Input
+                    id="location"
+                    placeholder="例如：線上會議 (Google Meet) / 公司 10 樓會議室"
+                    value={basic.location}
+                    onChange={(e) =>
+                      setBasic((p) => ({ ...p, location: e.target.value }))
+                    }
+                  />
+                </div>
 
-          {/* 議程 & 議題 */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            <div>
-              <h3 className="text-lg font-semibold text-emerald-700 mb-2">
-                會議議程
-              </h3>
-              <textarea
-                value={basic.agendas}
-                onChange={(e) =>
-                  setBasic((p) => ({ ...p, agendas: e.target.value }))
-                }
-                className="w-full h-40 border border-gray-300 rounded-lg p-4 resize-y"
-                placeholder="建議一行一項..."
-              />
-            </div>
-            <div>
-              <h3 className="text-lg font-semibold text-emerald-700 mb-2">
-                討論議題／問題
-              </h3>
-              <textarea
-                value={basic.issues}
-                onChange={(e) =>
-                  setBasic((p) => ({ ...p, issues: e.target.value }))
-                }
-                className="w-full h-40 border border-gray-300 rounded-lg p-4 resize-y"
-                placeholder="建議一行一項..."
-              />
-            </div>
-          </div>
+                {/* 主持人 */}
+                <div className="space-y-2">
+                  <Label htmlFor="facilitator">主持人</Label>
+                  <Input
+                    id="facilitator"
+                    placeholder="例如：宸瑋"
+                    value={basic.facilitator}
+                    onChange={(e) =>
+                      setBasic((p) => ({ ...p, facilitator: e.target.value }))
+                    }
+                  />
+                </div>
 
-          {/* Tables */}
+                {/* 記錄者 */}
+                <div className="space-y-2">
+                  <Label htmlFor="recordedBy">記錄者</Label>
+                  <Input
+                    id="recordedBy"
+                    placeholder="例如：小明"
+                    value={basic.recordedBy}
+                    onChange={(e) =>
+                      setBasic((p) => ({ ...p, recordedBy: e.target.value }))
+                    }
+                  />
+                </div>
+
+                {/* 會議目標（跨兩欄） */}
+                <div className="space-y-2">
+                  <Label htmlFor="objective">會議目標 / 目的</Label>
+                  <Input // Textarea
+                    id="objective"
+                    placeholder="例如：討論 Q2 產品開發優先順序與資源分配"
+                    value={basic.objective}
+                    onChange={(e) =>
+                      setBasic((p) => ({ ...p, objective: e.target.value }))
+                    }
+                    // rows={3}
+                  />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* 表格們 */}
           <EditableTable
             title="參與者"
             items={participants}
@@ -714,8 +744,49 @@ export default function MeetingMinutesGenerator() {
               role: "",
               present: true,
             })}
-            getId={(p) => p.id}
           />
+
+          {/* Agenda & Issue */}
+          <Card>
+            <CardHeader>
+              <CardTitle>會議內容</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                {/* 會議議程（跨兩欄） */}
+                <div className="md:col-span-2 space-y-2">
+                  <Label htmlFor="agendas">會議議程</Label>
+                  <Textarea
+                    id="agendas"
+                    placeholder="一行一項，例如：\n1. 目前進度回報\n2. 遇到問題討論\n3. 下階段規劃"
+                    value={basic.agendas}
+                    onChange={(e) =>
+                      setBasic((p) => ({ ...p, agendas: e.target.value }))
+                    }
+                    rows={5}
+                    className="resize-y min-h-[120px]"
+                  />
+                </div>
+
+                {/* 討論議題 / 問題（跨兩欄） */}
+                <div className="md:col-span-2 space-y-2">
+                  <Label htmlFor="issues">
+                    討論議題 / 已知問題 / 待解決事項
+                  </Label>
+                  <Textarea
+                    id="issues"
+                    placeholder="一行一項，例如：\n1. API 延遲問題\n2. 設計稿尚未定案\n3. 測試環境不穩定"
+                    value={basic.issues}
+                    onChange={(e) =>
+                      setBasic((p) => ({ ...p, issues: e.target.value }))
+                    }
+                    rows={5}
+                    className="resize-y min-h-[120px]"
+                  />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
 
           <EditableTable
             title="投影片連結"
@@ -730,7 +801,6 @@ export default function MeetingMinutesGenerator() {
               group: "",
               url: "",
             })}
-            getId={(s) => s.id}
           />
 
           <EditableTable
@@ -755,21 +825,21 @@ export default function MeetingMinutesGenerator() {
               deadline: "",
               status: "Open" as Status,
             })}
-            getId={(a) => a.id}
           />
         </div>
 
-        {/* Export Button */}
-        <div className="bg-emerald-800 text-white p-10 text-center">
-          <button
-            onClick={generateExcel}
-            className="bg-white text-emerald-800 font-bold text-xl px-14 py-6 rounded-2xl shadow-2xl hover:bg-gray-100 hover:scale-105 transition-all duration-200 flex items-center gap-4 mx-auto"
+        {/* 匯出按鈕 */}
+        <div className="flex justify-center pt-6">
+          <Button
+            size="lg"
+            className="h-14 px-10 text-lg shadow-lg"
+            onClick={() =>
+              generateExcel(basic, participants, slides, actionItems)
+            }
           >
-            📥 一鍵匯出 Excel 會議記錄
-          </button>
-          <p className="mt-4 text-sm opacity-80">
-            格式已盡量對齊你原本的截圖樣式，支援超連結與狀態顏色
-          </p>
+            <span className="mr-2 text-xl">📥</span>
+            一鍵匯出 Excel 會議記錄
+          </Button>
         </div>
       </div>
     </div>
