@@ -384,7 +384,7 @@ export default function App() {
           priority: 1, // 加入優先權通常能增加穩定性
           formulae: ['"Open"'],
           style: {
-            font: { color: { argb: "FF3B82F6" }, bold: true },
+            font: { color: { argb: "FF4285F4" }, bold: true },
           },
         },
         {
@@ -393,7 +393,7 @@ export default function App() {
           priority: 2,
           formulae: ['"Ongoing"'],
           style: {
-            font: { color: { argb: "FFEAB308" }, bold: true },
+            font: { color: { argb: "FFFBBC04" }, bold: true },
           },
         },
         {
@@ -402,7 +402,7 @@ export default function App() {
           priority: 3,
           formulae: ['"Suspend"'],
           style: {
-            font: { color: { argb: "FFEF4444" }, bold: true },
+            font: { color: { argb: "FFFF0000" }, bold: true },
           },
         },
         {
@@ -411,7 +411,7 @@ export default function App() {
           priority: 4,
           formulae: ['"Closed"'],
           style: {
-            font: { color: { argb: "FF6B7280" }, bold: true },
+            font: { color: { argb: "FF000000" }, bold: true },
           },
         },
       ],
