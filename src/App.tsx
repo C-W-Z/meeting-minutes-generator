@@ -199,15 +199,12 @@ export default function App() {
     rows.push(["Slides", "", "", "", "", "", "", "", ""]);
     subtitleRows.push(rows.length);
     rows.push(["Group", "", "Slide URL", "", "", "", "", "", ""]);
-
-    const slideDataStartRowIdx = rows.length; // 紀錄 Slides 開始行
     slides.forEach((s) => {
       rows.push([s.group, "", s.url, "", "", "", "", "", ""]);
     });
 
     titleRows.push(rows.length);
     rows.push(["Action Items", "", "", "", "", "", "", "", ""]);
-    const actionItemsHeaderRowIdx = rows.length;
     subtitleRows.push(rows.length);
     rows.push([
       "No.",
@@ -293,7 +290,7 @@ export default function App() {
         cell.font = {
           name: "Calibri",
           size: 12,
-          //   color: { argb: "FF000000" },
+          color: { argb: "FF000000" },
         };
 
         cell.fill = {
@@ -345,8 +342,9 @@ export default function App() {
             hyperlink: url,
             tooltip: "點擊開啟投影片",
           };
+          // TODO: 不知道為何無效
           cell.font = {
-            // name: "Microsoft JhengHei",
+            name: "Calibri",
             size: 12,
             color: { argb: "FF0000FF" },
             underline: true,
@@ -377,7 +375,7 @@ export default function App() {
     const statusRange = `I${actionItemsDataStartRowIdx + 1}:I${totalRows}`;
 
     // 如果這行報錯，請將 worksheet 改為 (worksheet as any)
-    (worksheet as any).addConditionalFormatting({
+    worksheet.addConditionalFormatting({
       ref: statusRange,
       rules: [
         {
