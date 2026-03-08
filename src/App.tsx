@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useState, type JSX } from "react";
 import { Plus, Trash2, ArrowUp, ArrowDown } from "lucide-react";
 import ExcelJS from "exceljs";
+
+// ─── Types ────────────────────────────────────────────────
 
 interface Participant {
   id: string;
@@ -16,24 +18,215 @@ interface Slide {
   url: string;
 }
 
+type Status = "Open" | "Ongoing" | "Suspend" | "Closed";
+
+const statusColor: Record<Status, string> = {
+  Open: "#4285F4",
+  Ongoing: "#FBBC04",
+  Suspend: "#FF0000",
+  Closed: "#000000",
+};
+
 interface ActionItem {
   id: string;
   action: string;
   responsibility: string;
   deadline: string;
-  status: "Open" | "Ongoing" | "Suspend" | "Closed";
+  status: Status;
 }
 
-const statusColor = {
-  Open: "#3b82f6",
-  Ongoing: "#eab308",
-  Suspend: "#ef4444",
-  Closed: "#6b7280",
+type BasicInfo = {
+  date: string;
+  time: string;
+  location: string;
+  facilitator: string;
+  recordedBy: string;
+  objective: string;
+  agendas: string;
+  issues: string;
 };
 
-export default function App() {
-  // 基本資訊
-  const [basic, setBasic] = useState({
+// ─── Reusable Editable Table ─────────────────────────────────
+
+interface ColumnConfig<T> {
+  key: keyof T;
+  label: string;
+  type?: "text" | "date" | "checkbox" | "select";
+  options?: string[];
+  width?: string;
+  render?: (value: any, onChange: (v: any) => void) => JSX.Element;
+}
+
+interface EditableTableProps<T> {
+  title: string;
+  items: T[];
+  setItems: React.Dispatch<React.SetStateAction<T[]>>;
+  columns: ColumnConfig<T>[];
+  emptyItem: () => T;
+  getId: (item: T) => string;
+}
+
+function EditableTable<T extends { id: string }>({
+  title,
+  items,
+  setItems,
+  columns,
+  emptyItem,
+  getId,
+}: EditableTableProps<T>) {
+  const addItem = () => {
+    setItems((prev) => [...prev, emptyItem()]);
+  };
+
+  const deleteItem = (id: string) => {
+    setItems((prev) => prev.filter((item) => getId(item) !== id));
+  };
+
+  const moveItem = (index: number, direction: "up" | "down") => {
+    if (
+      (direction === "up" && index === 0) ||
+      (direction === "down" && index === items.length - 1)
+    )
+      return;
+
+    setItems((prev) => {
+      const newItems = [...prev];
+      const target = direction === "up" ? index - 1 : index + 1;
+      [newItems[index], newItems[target]] = [newItems[target], newItems[index]];
+      return newItems;
+    });
+  };
+
+  const updateItem = (index: number, field: keyof T, value: any) => {
+    setItems((prev) =>
+      prev.map((item, i) => (i === index ? { ...item, [field]: value } : item)),
+    );
+  };
+
+  return (
+    <section>
+      <div className="flex justify-between items-center mb-4">
+        <h2 className="text-xl font-semibold text-emerald-700">{title}</h2>
+        <button
+          onClick={addItem}
+          className="flex items-center gap-2 bg-emerald-600 text-white px-4 py-2 rounded-lg hover:bg-emerald-700 transition-colors"
+        >
+          <Plus size={18} /> 新增
+        </button>
+      </div>
+
+      <table className="w-full border-collapse">
+        <thead className="bg-emerald-100">
+          <tr>
+            {columns.map((col) => (
+              <th key={String(col.key)} className="p-3 text-left">
+                {col.label}
+              </th>
+            ))}
+            <th className="p-3 w-32"></th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item, index) => (
+            <tr key={getId(item)} className="border-b hover:bg-gray-50">
+              {columns.map((col) => {
+                const value = item[col.key];
+                const onChange = (v: any) => updateItem(index, col.key, v);
+
+                let inputElement: JSX.Element;
+
+                switch (col.type) {
+                  case "checkbox":
+                    inputElement = (
+                      <input
+                        type="checkbox"
+                        checked={!!value}
+                        onChange={(e) => onChange(e.target.checked)}
+                        className="mx-auto block"
+                      />
+                    );
+                    break;
+                  case "date":
+                    inputElement = (
+                      <input
+                        type="date"
+                        value={value as string}
+                        onChange={(e) => onChange(e.target.value)}
+                        className="w-full p-2 border rounded"
+                      />
+                    );
+                    break;
+                  case "select":
+                    inputElement = (
+                      <select
+                        value={value as string}
+                        onChange={(e) => onChange(e.target.value)}
+                        className="w-full p-2 border rounded"
+                        style={{
+                          backgroundColor:
+                            col.key === "status"
+                              ? (statusColor as any)[value as string] + "22"
+                              : undefined,
+                        }}
+                      >
+                        {col.options?.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    );
+                    break;
+                  default:
+                    inputElement = (
+                      <input
+                        type="text"
+                        value={value as string}
+                        onChange={(e) => onChange(e.target.value)}
+                        className="w-full p-2 border rounded"
+                      />
+                    );
+                }
+
+                return <td key={String(col.key)}>{inputElement}</td>;
+              })}
+
+              <td>
+                <div className="flex gap-2 justify-end">
+                  <button
+                    onClick={() => moveItem(index, "up")}
+                    disabled={index === 0}
+                    className="disabled:opacity-30"
+                  >
+                    <ArrowUp size={16} />
+                  </button>
+                  <button
+                    onClick={() => moveItem(index, "down")}
+                    disabled={index === items.length - 1}
+                    className="disabled:opacity-30"
+                  >
+                    <ArrowDown size={16} />
+                  </button>
+                  <button
+                    onClick={() => deleteItem(getId(item))}
+                    className="text-red-600 hover:text-red-800"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+// ─── Main Component ───────────────────────────────────────────
+
+export default function MeetingMinutesGenerator() {
+  const [basic, setBasic] = useState<BasicInfo>({
     date: "2026-03-15",
     time: "14:00-15:30",
     location: "線上會議 (Google Meet)",
@@ -44,8 +237,8 @@ export default function App() {
     issues: "1. API 延遲問題\n2. 設計稿尚未定案",
   });
 
-  // 參與者（可拖拉上下移動）
   const [participants, setParticipants] = useState<Participant[]>([
+    // ...你的初始資料
     {
       id: "1",
       name: "張小華",
@@ -69,7 +262,6 @@ export default function App() {
     },
   ]);
 
-  // Slides
   const [slides, setSlides] = useState<Slide[]>([
     {
       id: "s1",
@@ -78,7 +270,6 @@ export default function App() {
     },
   ]);
 
-  // Action Items
   const [actionItems, setActionItems] = useState<ActionItem[]>([
     {
       id: "a1",
@@ -96,56 +287,7 @@ export default function App() {
     },
   ]);
 
-  // 新增 / 刪除 / 上下移動
-  const addRow = (type: "participant" | "slide" | "action") => {
-    if (type === "participant")
-      setParticipants([
-        ...participants,
-        {
-          id: Date.now().toString(),
-          name: "",
-          email: "",
-          role: "",
-          present: true,
-        },
-      ]);
-    if (type === "slide")
-      setSlides([...slides, { id: Date.now().toString(), group: "", url: "" }]);
-    if (type === "action")
-      setActionItems([
-        ...actionItems,
-        {
-          id: Date.now().toString(),
-          action: "",
-          responsibility: "",
-          deadline: "",
-          status: "Open",
-        },
-      ]);
-  };
-
-  const deleteRow = (type: string, id: string) => {
-    if (type === "participant")
-      setParticipants(participants.filter((p) => p.id !== id));
-    if (type === "slide") setSlides(slides.filter((s) => s.id !== id));
-    if (type === "action")
-      setActionItems(actionItems.filter((a) => a.id !== id));
-  };
-
-  const moveRow = (type: string, index: number, direction: "up" | "down") => {
-    const arr =
-      type === "participant"
-        ? participants
-        : type === "slide"
-          ? slides
-          : actionItems;
-    const newArr = [...arr];
-    const target = direction === "up" ? index - 1 : index + 1;
-    [newArr[index], newArr[target]] = [newArr[target], newArr[index]];
-    if (type === "participant") setParticipants(newArr as Participant[]);
-    if (type === "slide") setSlides(newArr as Slide[]);
-    if (type === "action") setActionItems(newArr as ActionItem[]);
-  };
+  // ─── Excel Generation ───────────────────────────────────────
 
   // 一鍵產生 Excel（完美還原截圖樣式）
   const generateExcel = async () => {
@@ -384,7 +526,7 @@ export default function App() {
           priority: 1, // 加入優先權通常能增加穩定性
           formulae: ['"Open"'],
           style: {
-            font: { color: { argb: "FF4285F4" }, bold: true },
+            font: { color: { argb: statusColor["Open"].replace("#", "FF") }, bold: true },
           },
         },
         {
@@ -393,7 +535,7 @@ export default function App() {
           priority: 2,
           formulae: ['"Ongoing"'],
           style: {
-            font: { color: { argb: "FFFBBC04" }, bold: true },
+            font: { color: { argb: statusColor["Ongoing"].replace("#", "FF") }, bold: true },
           },
         },
         {
@@ -402,7 +544,7 @@ export default function App() {
           priority: 3,
           formulae: ['"Suspend"'],
           style: {
-            font: { color: { argb: "FFFF0000" }, bold: true },
+            font: { color: { argb: statusColor["Suspend"].replace("#", "FF") }, bold: true },
           },
         },
         {
@@ -411,7 +553,7 @@ export default function App() {
           priority: 4,
           formulae: ['"Closed"'],
           style: {
-            font: { color: { argb: "FF000000" }, bold: true },
+            font: { color: { argb: statusColor["Closed"].replace("#", "FF") }, bold: true },
           },
         },
       ],
@@ -446,358 +588,187 @@ export default function App() {
     window.URL.revokeObjectURL(url);
   };
 
+  const basicFields = [
+    { key: "date", label: "日期", inputType: "date" },
+    { key: "time", label: "時間", inputType: "text" },
+    { key: "location", label: "地點", inputType: "text" },
+    { key: "facilitator", label: "主持人", inputType: "text" },
+    { key: "recordedBy", label: "記錄者", inputType: "text" },
+    { key: "objective", label: "會議目標", inputType: "textarea" },
+  ] as const;
+
+  // ─── Render ─────────────────────────────────────────────────
+
   return (
-    <div className="min-h-screen bg-slate-50 py-8">
+    <div className="min-h-screen bg-slate-50 py-8 px-4">
       <div className="max-w-5xl mx-auto bg-white shadow-xl rounded-2xl overflow-hidden">
         {/* Header */}
         <div className="bg-gradient-to-r from-emerald-600 to-teal-600 text-white p-8 text-center">
           <h1 className="text-4xl font-bold">會議記錄產生器</h1>
-          <p className="mt-2 opacity-90">
-            填完後點擊下方按鈕 → 一鍵下載完美 Excel
-          </p>
+          <p className="mt-2 opacity-90">填寫完畢後一鍵匯出精美 Excel</p>
         </div>
 
         <div className="p-8 space-y-12">
           {/* 基本資訊 */}
           <section>
-            <h2 className="text-xl font-semibold text-emerald-700 mb-4">
+            <h2 className="text-xl font-semibold text-emerald-700 mb-5">
               基本資訊
             </h2>
-            <div className="grid grid-cols-2 gap-6">
-              {Object.keys(basic)
-                .filter((k) => !["agendas", "issues"].includes(k))
-                .map((key) => (
-                  <div key={key}>
-                    <label className="block text-sm font-medium mb-1 capitalize">
-                      {key}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {basicFields.map((field) => {
+                const value = basic[field.key];
+
+                return (
+                  <div key={field.key}>
+                    <label className="block text-sm font-medium mb-1">
+                      {field.label}
                     </label>
-                    {key === "objective" ? (
+
+                    {field.inputType === "textarea" ? (
                       <textarea
-                        value={(basic as any)[key]}
+                        value={value}
                         onChange={(e) =>
-                          setBasic({ ...basic, [key]: e.target.value })
+                          setBasic((prev) => ({
+                            ...prev,
+                            [field.key]: e.target.value,
+                          }))
                         }
-                        className="w-full h-24 border border-gray-300 rounded-lg p-3"
+                        className="w-full h-28 border border-gray-300 rounded-lg p-3 resize-y"
+                      />
+                    ) : field.inputType === "date" ? (
+                      <input
+                        type="date"
+                        value={value}
+                        onChange={(e) =>
+                          setBasic((prev) => ({
+                            ...prev,
+                            [field.key]: e.target.value,
+                          }))
+                        }
+                        className="w-full border border-gray-300 rounded-lg p-3"
                       />
                     ) : (
                       <input
-                        type={key === "date" ? "date" : "text"}
-                        value={(basic as any)[key]}
+                        type="text"
+                        value={value}
                         onChange={(e) =>
-                          setBasic({ ...basic, [key]: e.target.value })
+                          setBasic((prev) => ({
+                            ...prev,
+                            [field.key]: e.target.value,
+                          }))
                         }
                         className="w-full border border-gray-300 rounded-lg p-3"
                       />
                     )}
                   </div>
-                ))}
+                );
+              })}
             </div>
           </section>
 
-          {/* 參與者 */}
-          <section>
-            <div className="flex justify-between items-center mb-4">
-              <h2 className="text-xl font-semibold text-emerald-700">參與者</h2>
-              <button
-                onClick={() => addRow("participant")}
-                className="flex items-center gap-2 bg-emerald-600 text-white px-4 py-2 rounded-lg hover:bg-emerald-700"
-              >
-                <Plus size={18} /> 新增
-              </button>
-            </div>
-            <table className="w-full border-collapse">
-              <thead className="bg-emerald-100">
-                <tr>
-                  <th className="p-3 text-left">姓名</th>
-                  <th className="p-3 text-left">Email</th>
-                  <th className="p-3 text-left">角色</th>
-                  <th className="p-3 text-center">出席</th>
-                  <th className="p-3 w-24"></th>
-                </tr>
-              </thead>
-              <tbody>
-                {participants.map((p, i) => (
-                  <tr key={p.id} className="border-b hover:bg-gray-50">
-                    <td>
-                      <input
-                        value={p.name}
-                        onChange={(e) => {
-                          const newP = [...participants];
-                          newP[i].name = e.target.value;
-                          setParticipants(newP);
-                        }}
-                        className="w-full p-2 border rounded"
-                      />
-                    </td>
-                    <td>
-                      <input
-                        value={p.email}
-                        onChange={(e) => {
-                          const newP = [...participants];
-                          newP[i].email = e.target.value;
-                          setParticipants(newP);
-                        }}
-                        className="w-full p-2 border rounded"
-                      />
-                    </td>
-                    <td>
-                      <input
-                        value={p.role}
-                        onChange={(e) => {
-                          const newP = [...participants];
-                          newP[i].role = e.target.value;
-                          setParticipants(newP);
-                        }}
-                        className="w-full p-2 border rounded"
-                      />
-                    </td>
-                    <td className="text-center">
-                      <input
-                        type="checkbox"
-                        checked={p.present}
-                        onChange={(e) => {
-                          const newP = [...participants];
-                          newP[i].present = e.target.checked;
-                          setParticipants(newP);
-                        }}
-                      />
-                    </td>
-                    <td>
-                      <div className="flex gap-2 justify-end">
-                        <button
-                          onClick={() => moveRow("participant", i, "up")}
-                          disabled={i === 0}
-                        >
-                          <ArrowUp size={16} />
-                        </button>
-                        <button
-                          onClick={() => moveRow("participant", i, "down")}
-                          disabled={i === participants.length - 1}
-                        >
-                          <ArrowDown size={16} />
-                        </button>
-                        <button
-                          onClick={() => deleteRow("participant", p.id)}
-                          className="text-red-500"
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
-
-          {/* Agendas & Issues */}
-          <div className="grid grid-cols-2 gap-8">
-            <section>
-              <h2 className="text-xl font-semibold text-emerald-700 mb-2">
+          {/* 議程 & 議題 */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <div>
+              <h3 className="text-lg font-semibold text-emerald-700 mb-2">
                 會議議程
-              </h2>
+              </h3>
               <textarea
                 value={basic.agendas}
                 onChange={(e) =>
-                  setBasic({ ...basic, agendas: e.target.value })
+                  setBasic((p) => ({ ...p, agendas: e.target.value }))
                 }
-                className="w-full h-40 border border-gray-300 rounded-lg p-4"
-                placeholder="一行一項..."
+                className="w-full h-40 border border-gray-300 rounded-lg p-4 resize-y"
+                placeholder="建議一行一項..."
               />
-            </section>
-            <section>
-              <h2 className="text-xl font-semibold text-emerald-700 mb-2">
-                討論議題
-              </h2>
+            </div>
+            <div>
+              <h3 className="text-lg font-semibold text-emerald-700 mb-2">
+                討論議題／問題
+              </h3>
               <textarea
                 value={basic.issues}
-                onChange={(e) => setBasic({ ...basic, issues: e.target.value })}
-                className="w-full h-40 border border-gray-300 rounded-lg p-4"
-                placeholder="一行一項..."
+                onChange={(e) =>
+                  setBasic((p) => ({ ...p, issues: e.target.value }))
+                }
+                className="w-full h-40 border border-gray-300 rounded-lg p-4 resize-y"
+                placeholder="建議一行一項..."
               />
-            </section>
+            </div>
           </div>
 
-          {/* Slides */}
-          <section>
-            <div className="flex justify-between items-center mb-4">
-              <h2 className="text-xl font-semibold text-emerald-700">
-                投影片連結
-              </h2>
-              <button
-                onClick={() => addRow("slide")}
-                className="flex items-center gap-2 bg-emerald-600 text-white px-4 py-2 rounded-lg hover:bg-emerald-700"
-              >
-                <Plus size={18} /> 新增
-              </button>
-            </div>
-            <table className="w-full border-collapse">
-              <thead className="bg-emerald-100">
-                <tr>
-                  <th className="p-3 text-left">群組</th>
-                  <th className="p-3 text-left">Slide URL</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {slides.map((s, i) => (
-                  <tr key={s.id} className="border-b">
-                    <td>
-                      <input
-                        value={s.group}
-                        onChange={(e) => {
-                          const ns = [...slides];
-                          ns[i].group = e.target.value;
-                          setSlides(ns);
-                        }}
-                        className="w-full p-2 border rounded"
-                      />
-                    </td>
-                    <td>
-                      <input
-                        value={s.url}
-                        onChange={(e) => {
-                          const ns = [...slides];
-                          ns[i].url = e.target.value;
-                          setSlides(ns);
-                        }}
-                        className="w-full p-2 border rounded"
-                      />
-                    </td>
-                    <td>
-                      <button
-                        onClick={() => deleteRow("slide", s.id)}
-                        className="text-red-500"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
+          {/* Tables */}
+          <EditableTable
+            title="參與者"
+            items={participants}
+            setItems={setParticipants}
+            columns={[
+              { key: "name", label: "姓名" },
+              { key: "email", label: "Email" },
+              { key: "role", label: "角色" },
+              { key: "present", label: "出席", type: "checkbox" },
+            ]}
+            emptyItem={() => ({
+              id: Date.now().toString(),
+              name: "",
+              email: "",
+              role: "",
+              present: true,
+            })}
+            getId={(p) => p.id}
+          />
 
-          {/* Action Items */}
-          <section>
-            <div className="flex justify-between items-center mb-4">
-              <h2 className="text-xl font-semibold text-emerald-700">
-                待辦事項 Action Items
-              </h2>
-              <button
-                onClick={() => addRow("action")}
-                className="flex items-center gap-2 bg-emerald-600 text-white px-4 py-2 rounded-lg hover:bg-emerald-700"
-              >
-                <Plus size={18} /> 新增
-              </button>
-            </div>
-            <table className="w-full border-collapse">
-              <thead className="bg-emerald-100">
-                <tr>
-                  <th className="p-3">No.</th>
-                  <th className="p-3 text-left">待辦事項</th>
-                  <th className="p-3 text-left">負責人</th>
-                  <th className="p-3">截止日期</th>
-                  <th className="p-3">狀態</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {actionItems.map((item, i) => (
-                  <tr key={item.id} className="border-b hover:bg-gray-50">
-                    <td className="text-center font-medium">{i + 1}</td>
-                    <td>
-                      <input
-                        value={item.action}
-                        onChange={(e) => {
-                          const na = [...actionItems];
-                          na[i].action = e.target.value;
-                          setActionItems(na);
-                        }}
-                        className="w-full p-2 border rounded"
-                      />
-                    </td>
-                    <td>
-                      <input
-                        value={item.responsibility}
-                        onChange={(e) => {
-                          const na = [...actionItems];
-                          na[i].responsibility = e.target.value;
-                          setActionItems(na);
-                        }}
-                        className="w-full p-2 border rounded"
-                      />
-                    </td>
-                    <td>
-                      <input
-                        type="date"
-                        value={item.deadline}
-                        onChange={(e) => {
-                          const na = [...actionItems];
-                          na[i].deadline = e.target.value;
-                          setActionItems(na);
-                        }}
-                        className="w-full p-2 border rounded"
-                      />
-                    </td>
-                    <td>
-                      <select
-                        value={item.status}
-                        onChange={(e) => {
-                          const na = [...actionItems];
-                          na[i].status = e.target.value as any;
-                          setActionItems(na);
-                        }}
-                        className="w-full p-2 border rounded"
-                        style={{
-                          backgroundColor: statusColor[item.status] + "22",
-                        }}
-                      >
-                        <option value="Open">Open</option>
-                        <option value="Ongoing">Ongoing</option>
-                        <option value="Suspend">Suspend</option>
-                        <option value="Closed">Closed</option>
-                      </select>
-                    </td>
-                    <td>
-                      <div className="flex gap-1">
-                        <button
-                          onClick={() => moveRow("action", i, "up")}
-                          disabled={i === 0}
-                        >
-                          <ArrowUp size={16} />
-                        </button>
-                        <button
-                          onClick={() => moveRow("action", i, "down")}
-                          disabled={i === actionItems.length - 1}
-                        >
-                          <ArrowDown size={16} />
-                        </button>
-                        <button
-                          onClick={() => deleteRow("action", item.id)}
-                          className="text-red-500"
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
+          <EditableTable
+            title="投影片連結"
+            items={slides}
+            setItems={setSlides}
+            columns={[
+              { key: "group", label: "群組" },
+              { key: "url", label: "Slide URL" },
+            ]}
+            emptyItem={() => ({
+              id: Date.now().toString(),
+              group: "",
+              url: "",
+            })}
+            getId={(s) => s.id}
+          />
+
+          <EditableTable
+            title="待辦事項 (Action Items)"
+            items={actionItems}
+            setItems={setActionItems}
+            columns={[
+              { key: "action", label: "待辦事項" },
+              { key: "responsibility", label: "負責人" },
+              { key: "deadline", label: "截止日期", type: "date" },
+              {
+                key: "status",
+                label: "狀態",
+                type: "select",
+                options: ["Open", "Ongoing", "Suspend", "Closed"],
+              },
+            ]}
+            emptyItem={() => ({
+              id: Date.now().toString(),
+              action: "",
+              responsibility: "",
+              deadline: "",
+              status: "Open" as Status,
+            })}
+            getId={(a) => a.id}
+          />
         </div>
 
-        {/* 一鍵產生按鈕 */}
-        <div className="bg-emerald-700 text-white p-8 text-center">
+        {/* Export Button */}
+        <div className="bg-emerald-800 text-white p-10 text-center">
           <button
             onClick={generateExcel}
-            className="bg-white text-emerald-700 font-bold text-xl px-12 py-5 rounded-2xl shadow-lg hover:scale-105 transition-transform flex items-center gap-3 mx-auto"
+            className="bg-white text-emerald-800 font-bold text-xl px-14 py-6 rounded-2xl shadow-2xl hover:bg-gray-100 hover:scale-105 transition-all duration-200 flex items-center gap-4 mx-auto"
           >
-            📥 一鍵產生 Excel 檔案（下載）
+            📥 一鍵匯出 Excel 會議記錄
           </button>
-          <p className="mt-4 text-sm opacity-75">
-            檔案會自動下載，格式跟你的截圖幾乎一模一樣！
+          <p className="mt-4 text-sm opacity-80">
+            格式已盡量對齊你原本的截圖樣式，支援超連結與狀態顏色
           </p>
         </div>
       </div>
